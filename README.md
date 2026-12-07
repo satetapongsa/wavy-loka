@@ -1,36 +1,60 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# WAVYLOKA — Find Your Stay. Find Your Way.
+Full-Scale Accommodation Discovery, Smart Search, Location & Transit Intelligence Platform.
 
-## Getting Started
+## Architecture Overview
+- **Frontend & Backend**: Next.js (App Router, TypeScript, Tailwind CSS)
+- **Database & ORM**: Prisma ORM (SQLite for zero-config local dev; PostgreSQL + PostGIS via `docker-compose.yml` for production)
+- **Maps & Geocoding**: OpenStreetMap + Leaflet + Nominatim (with Google Maps / Mapbox env config hooks)
+- **Routing & Transit**: OSRM (`router.project-osrm.org`) + Open Transit Topology (BTS Sukhumvit, BTS Silom, MRT Blue, Airport Rail Link, SRT Dark Red)
+- **Authentication & Security**: `bcryptjs` password hashing, `jose` HS256 JWT in HTTP-only cookies, Zod input validation, RBAC (`USER`, `OWNER`, `ADMIN`, `EDITOR`, `MODERATOR`, `SUPPORT`), PDPA location consent & deletion.
 
-First, run the development server:
+## Quick Start (Local Development)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. **Install dependencies**:
+   ```bash
+   npm install
+   ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+2. **Configure environment**:
+   Copy `.env.example` to `.env` and set `JWT_SECRET`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+3. **Run database migrations & seed**:
+   ```bash
+   npx prisma migrate dev
+   npx prisma db seed
+   ```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+4. **Provision Admin account securely** (never hardcoded):
+   ```powershell
+   $env:ADMIN_SETUP_EMAIL="admin@wavyloka.local"
+   $env:ADMIN_SETUP_PASSWORD="YourStrongPassword123!"
+   npm run setup:admin
+   ```
 
-## Learn More
+5. **Run development server**:
+   ```bash
+   npm run dev
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+6. **Run tests & production build**:
+   ```bash
+   npm test
+   npm run build
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Data Integrity & Provider Status
+- **Connected out-of-the-box**: `OpenStreetMap Overpass API` (ODbL Open Data) & `WAVYLOKA Owner Portal`.
+- **Partner APIs** (`Agoda`, `Booking.com`, `Expedia`, `Airbnb`, `Traveloka`, `Thai Real Estate Feed`): Ready via `ProviderAdapter` interface; display `NOT_CONFIGURED` until valid API keys are provided in `.env`.
+- **Demo Sandbox**: Sample listings seeded for testing monthly/daily filters are strictly flagged `isDemo = true` and badged `"ข้อมูลตัวอย่าง (Demo)"`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Key API Endpoints
+- `GET /api/health` — System & DB health check
+- `GET /api/accommodations` — Multi-filter, category, geospatial radius, and sorted search
+- `GET /api/accommodations/[id]` — Full detail, nearest 5 transit stations, multi-provider price comparison
+- `GET /api/geocode?q=...` — Thailand place & transit station autocomplete
+- `POST /api/routes/plan` — Multimodal route planner (OSRM + Rail Transit Graph)
+- `GET /api/transit` — Transit lines & stations
+- `GET /api/recommendations` — Smart recommendation engine with transparent reasons
+- `POST /api/auth/register | login | logout` — Session management
+- `GET/POST/PATCH /api/owner/listings` — Owner listing management
+- `GET/POST/PATCH /api/admin/*` — Admin dashboard, provider sync, moderation, user & report management

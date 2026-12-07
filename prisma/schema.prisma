@@ -1,0 +1,760 @@
+// WAVYLOKA Database Schema
+// Supports SQLite for zero-config local execution & PostgreSQL/PostGIS for production scale.
+// See docker-compose.yml and docs/DATABASE.md for PostgreSQL + PostGIS deployment.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// 1. USERS & PERSONALIZATION
+// ==========================================
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  passwordHash  String?
+  name          String
+  role          String    @default("USER") // USER | OWNER | ADMIN | EDITOR | MODERATOR | SUPPORT
+  status        String    @default("ACTIVE") // ACTIVE | SUSPENDED | PENDING
+  oauthProvider String?
+  oauthId       String?
+  emailVerified DateTime?
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  profile            UserProfile?
+  preferences        UserPreference?
+  locations          UserLocation[]
+  favorites          AccommodationFavorite[]
+  savedSearches      SavedSearch[]
+  searchHistory      SearchHistory[]
+  searchAlerts       SearchAlert[]
+  comparisons        AccommodationComparison[]
+  routeSearchHistory RouteSearchHistory[]
+  owner              Owner?
+  bookings           Booking[]
+  sentMessages       Message[]                 @relation("SentMessages")
+  receivedMessages   Message[]                 @relation("ReceivedMessages")
+  notifications      Notification[]
+  reports            Report[]
+  adminUser          AdminUser?
+  auditLogs          AuditLog[]
+  reviews            AccommodationReview[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model UserProfile {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  avatarUrl   String?
+  phone       String?
+  lineId      String?
+  bio         String?
+  occupation  String?  // STUDENT | OFFICE_WORKER | TRAVELER | REMOTE_WORKER | OTHER
+  nationality String?  @default("TH")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserPreference {
+  id                  String   @id @default(uuid())
+  userId              String   @unique
+  language            String   @default("th") // th | en
+  currency            String   @default("THB")
+  defaultBudgetMin    Int?
+  defaultBudgetMax    Int?
+  preferredWorkplace  String?
+  maxCommuteMinutes   Int?     @default(45)
+  lifestyleTags       String?  // JSON array string
+  locationConsent     Boolean  @default(false)
+  locationConsentAt   DateTime?
+  marketingConsent    Boolean  @default(false)
+  notifyPriceDrop     Boolean  @default(true)
+  notifyNewListings   Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserLocation {
+  id        String   @id @default(uuid())
+  userId    String
+  label     String   // "ตำแหน่งปัจจุบัน" | "ที่ทำงาน" | "มหาวิทยาลัย" | custom
+  latitude  Float
+  longitude Float
+  accuracy  Float?
+  source    String   @default("BROWSER_GEOLOCATION") // BROWSER_GEOLOCATION | MANUAL | MAP_PIN
+  isCurrent Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isCurrent])
+}
+
+// ==========================================
+// 2. ACCOMMODATION CORE & CATEGORIES
+// ==========================================
+
+model AccommodationType {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  nameTh      String
+  nameEn      String
+  description String?
+  createdAt   DateTime @default(now())
+
+  accommodations Accommodation[]
+}
+
+model AccommodationCategory {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  nameTh      String
+  nameEn      String
+  groupName   String   // RENTAL_TERM | PROPERTY_TYPE | PROXIMITY | BUDGET_TIER
+  icon        String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  mappings AccommodationCategoryMapping[]
+}
+
+model Accommodation {
+  id                 String    @id @default(uuid())
+  slug               String    @unique
+  title              String
+  titleEn            String?
+  description        String
+  descriptionEn      String?
+  typeId             String
+  bedrooms           Int?
+  bathrooms          Int?
+  areaSqm            Float?
+  maxGuests          Int?
+  minContractMonths  Int?
+  depositMonths      Float?
+  advanceMonths      Float?
+  waterIncluded      Boolean   @default(false)
+  electricityIncluded Boolean  @default(false)
+  readyToMoveIn      Boolean   @default(true)
+
+  // Strict Data Integrity & Attribution
+  isDemo             Boolean   @default(false)
+  sourceType         String    @default("OWNER_SUBMITTED") // OFFICIAL_API | OPEN_DATA_OSM | OWNER_SUBMITTED | DEMO_SAMPLE
+  dataFreshness      String    @default("USER_SUBMITTED") // LIVE | CACHED | USER_SUBMITTED | DEMO
+  verificationStatus String    @default("PENDING_REVIEW") // VERIFIED | PENDING_REVIEW | UNVERIFIED | FLAGGED | REJECTED
+  availabilityStatus String    @default("UNCONFIRMED_EXTERNAL") // CONFIRMED_AVAILABLE | UNCONFIRMED_EXTERNAL | FULL | CLOSED
+  primarySourceUrl   String?
+  primaryProviderId  String?
+  duplicateGroupId   String?
+  viewCount          Int       @default(0)
+  popularityScore    Float     @default(0)
+  lastSyncedAt       DateTime?
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  type            AccommodationType             @relation(fields: [typeId], references: [id])
+  primaryProvider AccommodationProvider?        @relation("PrimaryProvider", fields: [primaryProviderId], references: [id])
+  categories      AccommodationCategoryMapping[]
+  images          AccommodationImage[]
+  amenities       AccommodationAmenity?
+  prices          AccommodationPrice[]
+  availabilities  AccommodationAvailability[]
+  address         AccommodationAddress?
+  coordinate      AccommodationCoordinate?
+  sourceRecords   AccommodationSourceRecord[]
+  reviews         AccommodationReview[]
+  favorites       AccommodationFavorite[]
+  ownerListing    OwnerListing?
+  bookings        Booking[]
+  reports         Report[]
+
+  @@index([slug])
+  @@index([typeId])
+  @@index([isDemo, verificationStatus])
+  @@index([duplicateGroupId])
+}
+
+model AccommodationCategoryMapping {
+  accommodationId String
+  categoryId      String
+
+  accommodation Accommodation         @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+  category      AccommodationCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([accommodationId, categoryId])
+}
+
+model AccommodationImage {
+  id              String   @id @default(uuid())
+  accommodationId String
+  url             String
+  caption         String?
+  isCover         Boolean  @default(false)
+  isRealPhoto     Boolean  @default(true)
+  licenseInfo     String?  // Attribution / permission note
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+
+  accommodation Accommodation @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+
+  @@index([accommodationId])
+}
+
+model AccommodationAmenity {
+  id              String  @id @default(uuid())
+  accommodationId String  @unique
+  furnished       Boolean @default(false)
+  airCon          Boolean @default(false)
+  waterHeater     Boolean @default(false)
+  wifi            Boolean @default(false)
+  parking         Boolean @default(false)
+  elevator        Boolean @default(false)
+  fitness         Boolean @default(false)
+  pool            Boolean @default(false)
+  security        Boolean @default(false)
+  cctv            Boolean @default(false)
+  petFriendly     Boolean @default(false)
+  smokingAllowed  Boolean @default(false)
+  kitchen         Boolean @default(false)
+  washingMachine  Boolean @default(false)
+  balcony         Boolean @default(false)
+
+  accommodation Accommodation @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+}
+
+model AccommodationPrice {
+  id              String   @id @default(uuid())
+  accommodationId String
+  providerId      String?
+  periodType      String   // DAILY | WEEKLY | MONTHLY | YEARLY
+  amount          Float
+  currency        String   @default("THB")
+  includesTax     Boolean  @default(true)
+  sourceLabel     String   // e.g., "Owner Direct", "Agoda API", "Demo Sample"
+  sourceUrl       String?
+  isDemo          Boolean  @default(false)
+  lastVerifiedAt  DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  accommodation Accommodation          @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+  provider      AccommodationProvider? @relation(fields: [providerId], references: [id])
+
+  @@index([accommodationId, periodType])
+  @@index([amount])
+}
+
+model AccommodationAvailability {
+  id              String   @id @default(uuid())
+  accommodationId String
+  status          String   @default("UNCONFIRMED_EXTERNAL") // CONFIRMED_AVAILABLE | UNCONFIRMED_EXTERNAL | FULL
+  availableRooms  Int?     // Null when external provider does not expose real-time count
+  checkInDate     DateTime?
+  checkOutDate    DateTime?
+  note            String?
+  checkedAt       DateTime @default(now())
+
+  accommodation Accommodation @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+
+  @@index([accommodationId])
+}
+
+model AccommodationAddress {
+  id              String  @id @default(uuid())
+  accommodationId String  @unique
+  fullAddress     String
+  subdistrict     String? // ตำบล / แขวง
+  district        String  // อำเภอ / เขต
+  province        String  // จังหวัด
+  postalCode      String?
+  country         String  @default("TH")
+  nearbyLandmark  String?
+
+  accommodation Accommodation @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+
+  @@index([province, district])
+  @@index([postalCode])
+}
+
+model AccommodationCoordinate {
+  id              String @id @default(uuid())
+  accommodationId String @unique
+  latitude        Float
+  longitude       Float
+  accuracyMeters  Float?
+
+  accommodation Accommodation @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+
+  @@index([latitude, longitude])
+}
+
+// ==========================================
+// 3. MULTI-SOURCE DATA PROVIDERS & SYNC
+// ==========================================
+
+model AccommodationProvider {
+  id                 String    @id @default(uuid())
+  code               String    @unique // agoda | booking | expedia | airbnb | traveloka | osm | real_estate | local_rental | owner_direct
+  name               String
+  providerType       String    // OFFICIAL_API | AFFILIATE_FEED | OPEN_DATA | OWNER_PORTAL | PARTNER_API
+  isEnabled          Boolean   @default(true)
+  connectionStatus   String    @default("NOT_CONFIGURED") // CONNECTED | NOT_CONFIGURED | ERROR | RATE_LIMITED | DISABLED
+  baseUrl            String?
+  rateLimitPerMinute Int       @default(60)
+  syncFrequencyMins  Int       @default(360)
+  requiresApiKey     Boolean   @default(true)
+  envKeyName         String?   // Name of env var e.g. AGODA_API_KEY
+  termsNote          String?
+  lastSuccessfulSync DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  connections    ProviderConnection[]
+  syncLogs       ProviderSyncLog[]
+  rawRecords     ProviderRawRecord[]
+  sourceRecords  AccommodationSourceRecord[]
+  prices         AccommodationPrice[]
+  accommodations Accommodation[]             @relation("PrimaryProvider")
+}
+
+model ProviderConnection {
+  id           String   @id @default(uuid())
+  providerId   String
+  environment  String   @default("PRODUCTION") // PRODUCTION | SANDBOX
+  authType     String   @default("API_KEY") // API_KEY | OAUTH2 | NONE
+  configJson   String?  // Non-secret config (endpoints, partner ID)
+  isConfigured Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  provider AccommodationProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+}
+
+model ProviderSyncLog {
+  id             String    @id @default(uuid())
+  providerId     String
+  syncType       String    // SCHEDULED | MANUAL
+  status         String    // RUNNING | SUCCESS | PARTIAL | FAILED | SKIPPED_NO_CREDENTIALS
+  recordsFetched Int       @default(0)
+  recordsCreated Int       @default(0)
+  recordsUpdated Int       @default(0)
+  duplicatesFound Int      @default(0)
+  errorMessage   String?
+  startedAt      DateTime  @default(now())
+  finishedAt     DateTime?
+
+  provider AccommodationProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@index([providerId, startedAt])
+}
+
+model ProviderRawRecord {
+  id             String   @id @default(uuid())
+  providerId     String
+  externalId     String
+  rawPayloadJson String
+  checksum       String
+  fetchedAt      DateTime @default(now())
+
+  provider AccommodationProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, externalId])
+}
+
+model AccommodationSourceRecord {
+  id              String   @id @default(uuid())
+  accommodationId String
+  providerId      String
+  externalId      String
+  externalUrl     String
+  sourceTitle     String
+  matchConfidence Float    @default(1.0)
+  matchReason     String?  // e.g., "Exact coordinate + title similarity 0.94"
+  lastSyncedAt    DateTime @default(now())
+
+  accommodation Accommodation         @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+  provider      AccommodationProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, externalId])
+  @@index([accommodationId])
+}
+
+// ==========================================
+// 4. REVIEWS, FAVORITES, SEARCH & COMPARE
+// ==========================================
+
+model AccommodationReview {
+  id              String   @id @default(uuid())
+  accommodationId String
+  userId          String?
+  authorName      String
+  rating          Float    // 1.0 - 5.0
+  comment         String
+  sourceName      String   // "WAVYLOKA Verified User" | "Provider API"
+  sourceUrl       String?
+  isVerified      Boolean  @default(false)
+  isDemo          Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  accommodation Accommodation @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+  user          User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([accommodationId])
+}
+
+model AccommodationFavorite {
+  id              String   @id @default(uuid())
+  userId          String
+  accommodationId String
+  note            String?
+  createdAt       DateTime @default(now())
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accommodation Accommodation @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, accommodationId])
+}
+
+model SavedSearch {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  queryJson   String
+  resultCount Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alerts SearchAlert[]
+}
+
+model SearchHistory {
+  id          String   @id @default(uuid())
+  userId      String
+  queryText   String?
+  filtersJson String
+  latitude    Float?
+  longitude   Float?
+  resultCount Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model SearchAlert {
+  id            String    @id @default(uuid())
+  userId        String
+  savedSearchId String?
+  alertType     String    // PRICE_DROP | NEW_LISTING
+  targetBudget  Float?
+  isActive      Boolean   @default(true)
+  lastTriggered DateTime?
+  createdAt     DateTime  @default(now())
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  savedSearch SavedSearch? @relation(fields: [savedSearchId], references: [id], onDelete: SetNull)
+}
+
+model AccommodationComparison {
+  id               String   @id @default(uuid())
+  userId           String?
+  sessionKey       String?
+  accommodationIds String   // JSON array of accommodation IDs
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 5. TRANSIT & ROUTING INTELLIGENCE
+// ==========================================
+
+model TransitLine {
+  id          String   @id @default(uuid())
+  code        String   @unique // BTS_SUKHUMVIT | BTS_SILOM | MRT_BLUE | MRT_PURPLE | ARL | SRT_DARK_RED
+  nameTh      String
+  nameEn      String
+  operator    String   // BTS | BEM | SRTET | SRT
+  transitType String   // SKYTRAIN | SUBWAY | AIRPORT_RAIL | COMMUTER_RAIL | BUS | FERRY
+  colorHex    String
+  dataSource  String   @default("OPEN_TRANSIT_TOPOLOGY")
+  createdAt   DateTime @default(now())
+
+  stations TransitStation[]
+  routes   TransitRoute[]
+}
+
+model TransitStation {
+  id            String   @id @default(uuid())
+  lineId        String
+  code          String   // e.g., E4 (Asok), BL22 (Sukhumvit)
+  nameTh        String
+  nameEn        String
+  latitude      Float
+  longitude     Float
+  sequenceOrder Int
+  isInterchange Boolean  @default(false)
+  interchangeGroup String?
+  dataSource    String   @default("OPEN_TRANSIT_TOPOLOGY")
+  createdAt     DateTime @default(now())
+
+  line      TransitLine   @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  stops     TransitStop[]
+
+  @@unique([lineId, code])
+  @@index([latitude, longitude])
+  @@index([nameTh, nameEn])
+}
+
+model TransitRoute {
+  id            String @id @default(uuid())
+  lineId        String
+  routeCode     String
+  directionName String
+  gtfsRouteId   String?
+
+  line  TransitLine   @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  trips TransitTrip[]
+}
+
+model TransitTrip {
+  id        String  @id @default(uuid())
+  routeId   String
+  headsign  String
+  gtfsTripId String?
+
+  route     TransitRoute      @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  stops     TransitStop[]
+  schedules TransitSchedule[]
+}
+
+model TransitStop {
+  id            String @id @default(uuid())
+  tripId        String
+  stationId     String
+  stopSequence  Int
+  arrivalOffset Int    // seconds from trip start
+
+  trip    TransitTrip    @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  station TransitStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+}
+
+model TransitSchedule {
+  id           String  @id @default(uuid())
+  tripId       String
+  serviceDay   String  // WEEKDAY | WEEKEND | DAILY
+  firstTrain   String? // Only populated when verified GTFS feed is connected
+  lastTrain    String?
+  headwayMins  Int?
+  isLiveGtfs   Boolean @default(false)
+  sourceLabel  String  @default("TOPOLOGY_ESTIMATE")
+
+  trip TransitTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+}
+
+model RouteSearchHistory {
+  id                  String   @id @default(uuid())
+  userId              String?
+  originLat           Float
+  originLng           Float
+  destinationLat      Float
+  destinationLng      Float
+  accommodationId     String?
+  selectedMode        String   // WALKING | DRIVING | CYCLING | TRANSIT | MULTIMODAL
+  estimatedMinutes    Int?
+  distanceMeters      Float?
+  routingProvider     String   // OSRM | TRANSIT_GRAPH | GOOGLE_DIRECTIONS
+  createdAt           DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+// ==========================================
+// 6. OWNERS, BOOKINGS, MESSAGING & REPORTS
+// ==========================================
+
+model Owner {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  businessName       String
+  contactPhone       String?
+  contactEmail       String?
+  lineId             String?
+  verificationStatus String   @default("PENDING") // VERIFIED | PENDING | REJECTED
+  idDocumentNote     String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listings OwnerListing[]
+}
+
+model OwnerListing {
+  id              String   @id @default(uuid())
+  ownerId         String
+  accommodationId String   @unique
+  listingStatus   String   @default("PENDING_REVIEW") // PUBLISHED | PENDING_REVIEW | PAUSED | REJECTED
+  adminNote       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  owner         Owner         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  accommodation Accommodation @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+}
+
+model Booking {
+  id              String    @id @default(uuid())
+  userId          String
+  accommodationId String
+  checkInDate     DateTime
+  checkOutDate    DateTime?
+  guestsCount     Int       @default(1)
+  totalAmount     Float?
+  currency        String    @default("THB")
+  status          String    @default("INQUIRY_SENT") // INQUIRY_SENT | PENDING_CONFIRMATION | CONFIRMED | CANCELLED | EXTERNAL_REDIRECT
+  note            String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accommodation Accommodation        @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+  transactions  BookingTransaction[]
+}
+
+model BookingTransaction {
+  id          String   @id @default(uuid())
+  bookingId   String
+  amount      Float
+  currency    String   @default("THB")
+  providerRef String?
+  status      String   @default("PENDING") // PENDING | PAID | REFUNDED | FAILED
+  createdAt   DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model Message {
+  id              String   @id @default(uuid())
+  senderId        String
+  receiverId      String
+  accommodationId String?
+  subject         String?
+  body            String
+  isRead          Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  sender   User @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([receiverId, isRead])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String   // PRICE_ALERT | LISTING_UPDATE | MESSAGE | SYSTEM | BOOKING
+  title     String
+  body      String
+  linkUrl   String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model Report {
+  id              String   @id @default(uuid())
+  reporterId      String?
+  accommodationId String
+  reason          String   // FAKE_LISTING | WRONG_PRICE | WRONG_LOCATION | SPAM | SCAM | OTHER
+  details         String?
+  status          String   @default("OPEN") // OPEN | INVESTIGATING | RESOLVED | DISMISSED
+  resolvedNote    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  reporter      User?         @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+  accommodation Accommodation @relation(fields: [accommodationId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+}
+
+// ==========================================
+// 7. ADMIN, RBAC, AUDIT & SYSTEM SETTINGS
+// ==========================================
+
+model AdminRole {
+  id          String   @id @default(uuid())
+  code        String   @unique // SUPER_ADMIN | EDITOR | MODERATOR | SUPPORT
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  permissions AdminPermission[]
+  adminUsers  AdminUser[]
+}
+
+model AdminPermission {
+  id     String @id @default(uuid())
+  roleId String
+  action String // e.g. MANAGE_PROVIDERS | MODERATE_LISTINGS | MANAGE_USERS | VIEW_LOGS | SYSTEM_CONFIG
+
+  role AdminRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, action])
+}
+
+model AdminUser {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  roleId    String
+  createdAt DateTime @default(now())
+
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role AdminRole @relation(fields: [roleId], references: [id])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   String?  // JSON
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, createdAt])
+}
+
+model SystemSetting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String
+  category  String   @default("GENERAL") // GENERAL | SEO | SECURITY | MAP | TRANSIT
+  updatedAt DateTime @updatedAt
+}
