@@ -35,7 +35,8 @@ const THAI_LANDMARK_ALIASES: Array<{ keywords: string[]; label: string; latitude
   { keywords: ["ภูเก็ต", "phuket"], label: "อำเภอเมืองภูเก็ต, ภูเก็ต", latitude: 7.8804, longitude: 98.3923 },
 ];
 
-export async function geocodeThailandPlace(query: string): Promise<GeocodePlace[]> {
+/** Local-only lookup (area aliases + transit stations). No network. */
+export async function geocodeLocal(query: string): Promise<GeocodePlace[]> {
   const q = query.trim();
   if (q.length < 2) return [];
   const lower = q.toLowerCase();
@@ -79,6 +80,15 @@ export async function geocodeThailandPlace(query: string): Promise<GeocodePlace[
     // Ignore DB errors in unit test contexts
   }
 
+  return results;
+}
+
+/** Remote lookup via OpenStreetMap Nominatim (Thailand). */
+export async function geocodeRemote(query: string): Promise<GeocodePlace[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const results: GeocodePlace[] = [];
+
   // 3. Query OpenStreetMap Nominatim (Thailand) for any street, intersection, district, or city
   try {
     const controller = new AbortController();
@@ -107,4 +117,10 @@ export async function geocodeThailandPlace(query: string): Promise<GeocodePlace[
   }
 
   return results;
+}
+
+export async function geocodeThailandPlace(query: string): Promise<GeocodePlace[]> {
+  const local = await geocodeLocal(query);
+  const remote = await geocodeRemote(query);
+  return [...local, ...remote];
 }
