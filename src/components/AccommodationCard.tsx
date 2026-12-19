@@ -41,7 +41,7 @@ export function AccommodationCard({ item }: { item: AccommodationCardItem }) {
   const displayType = language === "en" ? item.type.nameEn : item.type.nameTh;
 
   return (
-    <div className="group flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white transition hover:border-orange-400 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-orange-500">
+    <div className="group flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white transition duration-200 hover:-translate-y-0.5 hover:border-orange-400 hover:shadow-lg dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-orange-500">
       {/* Image or Honest Placeholder */}
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-zinc-100 dark:bg-zinc-800">
         {coverImage ? (
@@ -49,7 +49,7 @@ export function AccommodationCard({ item }: { item: AccommodationCardItem }) {
           <img
             src={coverImage}
             alt={displayTitle}
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+            className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
           />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center bg-zinc-100 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-500">

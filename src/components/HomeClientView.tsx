@@ -22,6 +22,15 @@ interface ProviderItem {
   connectionStatus: string;
 }
 
+const QUICK_SEARCHES = [
+  { label: "คอนโด", q: "คอนโด" },
+  { label: "หอพัก ห้วยขวาง", q: "หอพัก ห้วยขวาง" },
+  { label: "แถวอโศก", q: "อโศก" },
+  { label: "ใกล้ BTS", q: "BTS" },
+  { label: "โรงแรม", q: "โรงแรม" },
+  { label: "เชียงใหม่", q: "เชียงใหม่" },
+];
+
 export function HomeClientView({
   categories,
   featured,
@@ -36,46 +45,47 @@ export function HomeClientView({
   const connectedCount = providers.filter((p) => p.connectionStatus === "CONNECTED").length;
 
   return (
-    <div className="space-y-16 pb-16">
-      {/* Hero Section (Light Mode = Clean Bright Orange-Gray, Dark Mode = Deep Zinc-Orange) */}
-      <section className="relative overflow-hidden border-b border-zinc-200 bg-gradient-to-b from-orange-50/80 via-white to-zinc-50 px-4 py-16 text-zinc-900 sm:px-6 lg:px-8 lg:py-24 dark:border-zinc-800 dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950 dark:text-white">
-        <div className="mx-auto max-w-5xl text-center space-y-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-100/80 px-4 py-1.5 text-xs font-medium text-orange-800 dark:border-orange-500/40 dark:bg-orange-950/60 dark:text-orange-200">
-            <ShieldCheck className="h-4 w-4 text-orange-600 dark:text-orange-400" />
+    <div className="space-y-14 pb-16">
+      {/* Hero */}
+      <section className="relative overflow-hidden bg-zinc-950 px-4 pb-20 pt-16 text-white sm:px-6 lg:px-8 lg:pb-28 lg:pt-24">
+        <div aria-hidden className="pointer-events-none absolute inset-0 hero-glow" />
+        <div className="relative mx-auto max-w-5xl space-y-7 text-center">
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs font-medium text-orange-200">
+            <ShieldCheck className="h-4 w-4 text-orange-400" />
             {t.heroBadge}
           </div>
 
-          <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl leading-tight text-zinc-900 dark:text-white">
-            {t.heroTitle}
-          </h1>
+          <h1 className="text-4xl font-extrabold leading-[1.15] tracking-tight sm:text-6xl">{t.heroTitle}</h1>
 
-          <p className="mx-auto max-w-2xl text-sm sm:text-base text-zinc-600 dark:text-zinc-300">
-            {t.heroSubtitle}
-          </p>
+          <p className="mx-auto max-w-2xl text-sm text-zinc-300 sm:text-base">{t.heroSubtitle}</p>
 
-          <div className="pt-4">
+          <div className="pt-2">
             <SmartSearchBar />
           </div>
 
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs">
+            <span className="text-zinc-400">ลองค้นหา:</span>
+            {QUICK_SEARCHES.map((item) => (
+              <Link
+                key={item.q}
+                href={`/search?q=${encodeURIComponent(item.q)}`}
+                className="rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 font-medium text-zinc-100 transition hover:border-orange-400 hover:bg-orange-500/20"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </div>
+
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2 text-xs">
-            <Link
-              href="/nearby"
-              className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-4 py-2 font-medium text-zinc-700 shadow-xs hover:border-orange-400 hover:bg-orange-50 hover:text-orange-700 transition dark:border-zinc-700 dark:bg-white/10 dark:text-white dark:hover:bg-orange-600"
-            >
-              <MapPin className="h-3.5 w-3.5 text-orange-600 dark:text-orange-400" />
+            <Link href="/nearby" className="hero-link">
+              <MapPin className="h-3.5 w-3.5 text-orange-400" />
               {t.navNearby}
             </Link>
-            <Link
-              href="/transit"
-              className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-4 py-2 font-medium text-zinc-700 shadow-xs hover:border-orange-400 hover:bg-orange-50 hover:text-orange-700 transition dark:border-zinc-700 dark:bg-white/10 dark:text-white dark:hover:bg-orange-600"
-            >
-              <TrainFront className="h-3.5 w-3.5 text-orange-600 dark:text-orange-400" />
+            <Link href="/transit" className="hero-link">
+              <TrainFront className="h-3.5 w-3.5 text-orange-400" />
               {t.navTransit}
             </Link>
-            <Link
-              href="/routes"
-              className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-4 py-2 font-medium text-zinc-700 shadow-xs hover:border-orange-400 hover:bg-orange-50 hover:text-orange-700 transition dark:border-zinc-700 dark:bg-white/10 dark:text-white dark:hover:bg-orange-600"
-            >
+            <Link href="/routes" className="hero-link">
               {t.navRoutes}
             </Link>
           </div>

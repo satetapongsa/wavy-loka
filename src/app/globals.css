@@ -21,3 +21,45 @@ body {
   font-family: inherit;
   z-index: 1;
 }
+
+html {
+  scroll-behavior: smooth;
+}
+
+::selection {
+  background: #f97316;
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid #f97316;
+  outline-offset: 2px;
+}
+
+.hero-glow {
+  background:
+    radial-gradient(60% 50% at 50% 0%, rgba(249, 115, 22, 0.32), transparent 70%),
+    radial-gradient(40% 40% at 90% 80%, rgba(251, 146, 60, 0.14), transparent 70%);
+}
+
+.hero-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 9999px;
+  padding: 0.5rem 1rem;
+  font-weight: 500;
+  color: #e4e4e7;
+  transition: color 0.15s, background 0.15s;
+}
+
+.hero-link:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
